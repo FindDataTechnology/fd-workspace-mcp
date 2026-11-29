@@ -1,0 +1,74 @@
+"""fd-workspace CLI — the agent-facing surface.
+
+Usage (runs locally or via ``ssh <host> fd-workspace ...`` so the claim
+always lands on the host's own filesystem):
+
+    fd-workspace [--root DIR] [--owner NAME] claim   <unit>
+    fd-workspace ... renew   <unit>
+    fd-workspace ... release <unit>
+    fd-workspace ... status  <unit>
+    fd-workspace ... sweep
+    fd-workspace ... list
+
+Exit codes for ``claim``: 0 = acquired, 1 = denied (already claimed).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+from .core import Workspace
+
+
+def _default_root() -> str:
+    return os.environ.get("FD_WORKSPACE_ROOT") or os.getcwd()
+
+
+def _default_owner() -> str:
+    return os.environ.get("FD_WORKSPACE_OWNER") or os.environ.get("USER") or "unknown"
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="fd-workspace", description="collaborative dev workspace claims")
+    p.add_argument("--root", default=_default_root(), help="workspace root (default: $FD_WORKSPACE_ROOT or cwd)")
+    p.add_argument("--owner", default=_default_owner(), help="claim holder id (default: $FD_WORKSPACE_OWNER or $USER)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    for name in ("claim", "renew", "release", "status"):
+        sp = sub.add_parser(name)
+        sp.add_argument("unit")
+    sub.add_parser("sweep")
+    sub.add_parser("list")
+
+    args = p.parse_args(argv)
+    ws = Workspace(args.root)
+
+    if args.cmd == "claim":
+        r = ws.claim(args.unit, args.owner)
+        print(json.dumps({"ok": r.ok, "reason": r.reason, "unit": args.unit, "holder": r.holder}))
+        return 0 if r.ok else 1
+    if args.cmd == "renew":
+        ok = ws.renew(args.unit, args.owner)
+        print(json.dumps({"ok": ok, "unit": args.unit}))
+        return 0 if ok else 1
+    if args.cmd == "release":
+        ok = ws.release(args.unit, args.owner)
+        print(json.dumps({"ok": ok, "unit": args.unit}))
+        return 0 if ok else 1
+    if args.cmd == "status":
+        print(json.dumps(ws.status(args.unit)))
+        return 0
+    if args.cmd == "sweep":
+        print(json.dumps({"reclaimed": ws.sweep()}))
+        return 0
+    if args.cmd == "list":
+        print(json.dumps(ws.list_claims()))
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fd-workspace-mcp"
+dynamic = ["version"]
+description = "Collaborative dev workspace: POSIX-atomic claim/lease + shared fact tree, exposed as CLI and MCP tools."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "FindDataTechnology" }]
+dependencies = []  # stdlib-only core; MCP SDK optional (`pip install mcp`)
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.0"]
+
+[project.scripts]
+fd-workspace = "fd_workspace_mcp.cli:main"
+fd-workspace-mcp = "fd_workspace_mcp.server:main"
+
+[tool.setuptools]
+packages = ["fd_workspace_mcp"]
+
+[tool.setuptools.dynamic]
+version = { attr = "fd_workspace_mcp.__version__" }

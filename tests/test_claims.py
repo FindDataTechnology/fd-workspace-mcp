@@ -1,0 +1,99 @@
+"""Self-check for the claim/lease engine. No pytest needed:
+
+    python3 tests/test_claims.py
+
+Covers the spec scenarios: concurrent claim (one wins), release frees,
+expiry allows takeover, isolation by root, and tri-state status. Fails loudly
+with a non-zero exit if any assertion breaks.
+"""
+
+import os
+import sys
+import time
+from pathlib import Path
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from fd_workspace_mcp.core import LEASE_TTL, STALL_AFTER, Workspace  # noqa: E402
+
+
+def _age_out(ws: Workspace, unit: str, seconds_old: float) -> None:
+    p = ws.claims / unit / "heartbeat"
+    t = time.time() - seconds_old
+    os.utime(p, (t, t))
+
+
+def test_concurrent_claim_one_wins():
+    with tempfile.TemporaryDirectory() as root:
+        ws = Workspace(root)
+        a = ws.claim("change-1", "agentA")
+        b = ws.claim("change-1", "agentB")
+        assert a.ok is True, a
+        assert b.ok is False and b.reason == "claimed", b
+        assert b.holder["owner"] == "agentA"
+
+
+def test_release_frees():
+    with tempfile.TemporaryDirectory() as root:
+        ws = Workspace(root)
+        assert ws.claim("u", "A").ok
+        assert ws.release("u", "A") is True
+        assert ws.status("u")["state"] == "released"
+        assert ws.claim("u", "B").ok is True
+
+
+def test_expiry_allows_takeover():
+    with tempfile.TemporaryDirectory() as root:
+        ws = Workspace(root)
+        assert ws.claim("u", "A").ok
+        _age_out(ws, "u", LEASE_TTL + 1)
+        assert ws.status("u")["state"] == "dead"
+        r = ws.claim("u", "B")
+        assert r.ok is True, r
+        assert ws.status("u")["holder"]["owner"] == "B"
+
+
+def test_stalled_state():
+    with tempfile.TemporaryDirectory() as root:
+        ws = Workspace(root)
+        assert ws.claim("u", "A").ok
+        _age_out(ws, "u", STALL_AFTER + 1)
+        assert ws.status("u")["state"] == "stalled"
+        # still within TTL: another owner must be denied
+        assert ws.claim("u", "B").ok is False
+
+
+def test_isolation_by_root():
+    with tempfile.TemporaryDirectory() as r1, tempfile.TemporaryDirectory() as r2:
+        w1, w2 = Workspace(r1), Workspace(r2)
+        assert w1.claim("u", "A").ok
+        assert w2.status("u")["state"] == "released"  # cannot see other root's claim
+        assert w2.claim("u", "B").ok is True
+
+
+def test_sweep_reclaims_expired():
+    with tempfile.TemporaryDirectory() as root:
+        ws = Workspace(root)
+        assert ws.claim("u", "A").ok
+        _age_out(ws, "u", LEASE_TTL + 5)
+        assert ws.sweep() == ["u"]
+        assert ws.status("u")["state"] == "released"
+
+
+def main() -> int:
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    failed = 0
+    for t in tests:
+        try:
+            t()
+            print(f"PASS {t.__name__}")
+        except AssertionError as e:
+            failed += 1
+            print(f"FAIL {t.__name__}: {e}")
+    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
