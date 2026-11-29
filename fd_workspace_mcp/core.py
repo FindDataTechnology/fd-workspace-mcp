@@ -151,3 +151,29 @@ class Workspace:
             for d in sorted(self.claims.iterdir())
             if d.is_dir() and d.name != GRAVEYARD
         ]
+
+    # --- snapshot / restore (host rebuild) -------------------------------
+    # Leases (.claims) are deliberately excluded: a restored host must not
+    # resurrect stale claims (spec: "恢复后认领不残留").
+    def snapshot(self, dest: str | Path) -> str:
+        import tarfile
+
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+
+        def _skip(ti):
+            return None if ti.name.split("/", 1)[-1].startswith(".claims") else ti
+
+        with tarfile.open(dest, "w:gz") as tar:
+            for child in sorted(self.root.iterdir()):
+                if child.name == ".claims":
+                    continue
+                tar.add(child, arcname=child.name, filter=_skip)
+        return str(dest)
+
+    def restore(self, src: str | Path) -> None:
+        import tarfile
+
+        self.root.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(src, "r:gz") as tar:
+            tar.extractall(self.root, filter="data")

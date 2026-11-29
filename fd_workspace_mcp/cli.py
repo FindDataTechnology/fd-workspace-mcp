@@ -40,8 +40,12 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("claim", "renew", "release", "status"):
         sp = sub.add_parser(name)
         sp.add_argument("unit")
-    sub.add_parser("sweep")
+    sp = sub.add_parser("sweep")
     sub.add_parser("list")
+    sp = sub.add_parser("snapshot")
+    sp.add_argument("out", help="destination tar.gz path")
+    sp = sub.add_parser("restore")
+    sp.add_argument("src", help="source tar.gz path")
 
     args = p.parse_args(argv)
     ws = Workspace(args.root)
@@ -66,6 +70,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "list":
         print(json.dumps(ws.list_claims()))
+        return 0
+    if args.cmd == "snapshot":
+        print(json.dumps({"snapshot": ws.snapshot(args.out)}))
+        return 0
+    if args.cmd == "restore":
+        ws.restore(args.src)
+        print(json.dumps({"restored": args.src}))
         return 0
     return 2
 

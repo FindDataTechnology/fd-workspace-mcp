@@ -81,6 +81,22 @@ def test_sweep_reclaims_expired():
         assert ws.status("u")["state"] == "released"
 
 
+def test_snapshot_restore_excludes_claims():
+    import shutil
+    with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as tmp:
+        ws = Workspace(root)
+        (ws.root / "facts").mkdir()
+        (ws.root / "facts" / "a.md").write_text("hello")
+        assert ws.claim("u", "A").ok  # creates .claims/u
+        archive = str(Path(tmp) / "snap.tar.gz")
+        ws.snapshot(archive)
+        # wipe the workspace, then restore into a fresh root
+        newroot = str(Path(tmp) / "restored")
+        Workspace(newroot).restore(archive)
+        assert (Path(newroot) / "facts" / "a.md").read_text() == "hello"
+        assert not (Path(newroot) / ".claims").exists()  # no stale claims resurrected
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

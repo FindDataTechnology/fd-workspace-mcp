@@ -42,6 +42,15 @@ def sweep() -> dict:
     return {"reclaimed": _ws().sweep()}
 
 
+def snapshot(dest: str) -> dict:
+    return {"snapshot": _ws().snapshot(dest)}
+
+
+def restore(src: str) -> dict:
+    _ws().restore(src)
+    return {"restored": src}
+
+
 def build():
     """Return an MCP server with the workspace tools registered.
 
@@ -61,7 +70,7 @@ def build():
             ) from e
 
     mcp = Server("fd-workspace")
-    for fn in (claim, renew, release, status, sweep):
+    for fn in (claim, renew, release, status, sweep, snapshot, restore):
         mcp.tool()(fn)
     return mcp
 

@@ -17,7 +17,11 @@ fd-workspace --root /srv/workspace --owner me release feature-x
 fd-workspace --root /srv/workspace status feature-x              # running | stalled | dead | released
 fd-workspace --root /srv/workspace sweep                        # reclaim expired
 fd-workspace --root /srv/workspace list
+fd-workspace --root /srv/workspace snapshot /backups/ws.tar.gz  # exclude .claims (no stale leases)
+fd-workspace --root /srv/workspace restore  /backups/ws.tar.gz  # rebuild on a fresh host
 ```
+
+Snapshot excludes `.claims/` so a restored host never resurrects stale leases (spec: "恢复后认领不残留"). The tar is a plain archive — upload it to S3/RustFS with your own tooling (git remote is the second recovery path).
 
 Defaults come from `FD_WORKSPACE_ROOT` / `FD_WORKSPACE_OWNER`. The same logic runs over `ssh`, so a remote agent claims on the host's own disk.
 
@@ -29,7 +33,7 @@ Defaults come from `FD_WORKSPACE_ROOT` / `FD_WORKSPACE_OWNER`. The same logic ru
 
 ## MCP
 
-`pip install 'fd-workspace-mcp[mcp]'` then `fd-workspace-mcp` (env: `FD_WORKSPACE_ROOT`, `FD_WORKSPACE_OWNER`). Tools: `claim`, `renew`, `release`, `status`, `sweep`. Without the SDK, use the CLI.
+`pip install 'fd-workspace-mcp[mcp]'` then `fd-workspace-mcp` (env: `FD_WORKSPACE_ROOT`, `FD_WORKSPACE_OWNER`). Tools: `claim`, `renew`, `release`, `status`, `sweep`, `snapshot`, `restore`. Without the SDK, use the CLI.
 
 ## Test
 
