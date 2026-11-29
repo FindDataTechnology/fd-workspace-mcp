@@ -43,16 +43,24 @@ def sweep() -> dict:
 
 
 def build():
-    """Return a FastMCP server with the workspace tools registered."""
-    try:
-        from mcp.server.fastmcp import FastMCP
-    except ImportError as e:  # pragma: no cover - depends on env
-        raise SystemExit(
-            "MCP SDK not installed. Use the CLI (`fd-workspace ...`) instead, "
-            "or `pip install mcp`."
-        ) from e
+    """Return an MCP server with the workspace tools registered.
 
-    mcp = FastMCP("fd-workspace")
+    Supports mcp 2.x (``MCPServer``) and mcp 1.x (``FastMCP``); both expose the
+    same ``.tool()`` decorator and ``.run(transport)`` surface.
+    """
+    Server = None
+    try:  # mcp >= 2.0
+        from mcp.server.mcpserver import MCPServer as Server  # type: ignore
+    except ImportError:
+        try:  # mcp 1.x
+            from mcp.server.fastmcp import FastMCP as Server  # type: ignore
+        except ImportError as e:
+            raise SystemExit(
+                "MCP SDK not installed. Use the CLI (`fd-workspace ...`) instead, "
+                "or `pip install 'fd-workspace-mcp[mcp]'`."
+            ) from e
+
+    mcp = Server("fd-workspace")
     for fn in (claim, renew, release, status, sweep):
         mcp.tool()(fn)
     return mcp
