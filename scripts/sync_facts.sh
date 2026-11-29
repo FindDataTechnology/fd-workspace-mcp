@@ -8,7 +8,7 @@
 # directions run WITHOUT --delete: a device never wipes another's additions.
 # Deletions/renames are done deliberately, not by sync.
 set -eu
-HOST="${FD_WORKSPACE_HOST:-root@100.64.0.8}"
+HOST="${FD_WORKSPACE_HOST:-root@100.64.0.12}"
 REMOTE="${FD_WORKSPACE_REMOTE:-/srv/fd-workspace/facts/}"
 LOCAL="${2:-$(cd "$(dirname "$0")/../.." && pwd)/facts}"
 SSH="ssh -o BatchMode=yes"
