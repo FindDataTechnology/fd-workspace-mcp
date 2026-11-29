@@ -97,6 +97,17 @@ def test_snapshot_restore_excludes_claims():
         assert not (Path(newroot) / ".claims").exists()  # no stale claims resurrected
 
 
+def test_doctor_reports_health():
+    with tempfile.TemporaryDirectory() as root:
+        ws = Workspace(root)
+        d = ws.doctor()
+        assert d["ok"] is True and d["claims"] == 0 and d["expired"] == [], d
+        assert ws.claim("u", "A").ok
+        _age_out(ws, "u", LEASE_TTL + 1)  # leaves a dead claim lingering
+        d2 = ws.doctor()
+        assert d2["ok"] is False and d2["expired"] == ["u"], d2  # unhealthy until swept
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

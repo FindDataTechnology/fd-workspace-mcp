@@ -42,6 +42,10 @@ def sweep() -> dict:
     return {"reclaimed": _ws().sweep()}
 
 
+def doctor() -> dict:
+    return _ws().doctor()
+
+
 def snapshot(dest: str) -> dict:
     return {"snapshot": _ws().snapshot(dest)}
 
@@ -70,7 +74,7 @@ def build():
             ) from e
 
     mcp = Server("fd-workspace")
-    for fn in (claim, renew, release, status, sweep, snapshot, restore):
+    for fn in (claim, renew, release, status, sweep, snapshot, restore, doctor):
         mcp.tool()(fn)
     return mcp
 

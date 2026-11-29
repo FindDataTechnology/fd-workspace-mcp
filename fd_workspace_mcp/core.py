@@ -152,6 +152,23 @@ class Workspace:
             if d.is_dir() and d.name != GRAVEYARD
         ]
 
+    # --- health ----------------------------------------------------------
+    def doctor(self) -> dict:
+        """Workspace health snapshot for operators/harnesses."""
+        claims = self.list_claims()
+        expired = [c["unit"] for c in claims if c["state"] == "dead"]
+        writable = os.access(self.root if self.root.exists() else self.root.parent, os.W_OK)
+        healthy = self.root.exists() and writable and not expired
+        return {
+            "ok": healthy,
+            "root": str(self.root),
+            "root_exists": self.root.exists(),
+            "writable": writable,
+            "claims": len(claims),
+            "expired": expired,
+            "config": {"heartbeat": HEARTBEAT_INTERVAL, "lease_ttl": LEASE_TTL, "stall_after": STALL_AFTER},
+        }
+
     # --- snapshot / restore (host rebuild) -------------------------------
     # Leases (.claims) are deliberately excluded: a restored host must not
     # resurrect stale claims (spec: "恢复后认领不残留").

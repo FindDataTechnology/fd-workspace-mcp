@@ -42,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("unit")
     sp = sub.add_parser("sweep")
     sub.add_parser("list")
+    sub.add_parser("doctor")
     sp = sub.add_parser("snapshot")
     sp.add_argument("out", help="destination tar.gz path")
     sp = sub.add_parser("restore")
@@ -71,6 +72,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "list":
         print(json.dumps(ws.list_claims()))
         return 0
+    if args.cmd == "doctor":
+        d = ws.doctor()
+        print(json.dumps(d))
+        return 0 if d["ok"] else 1
     if args.cmd == "snapshot":
         print(json.dumps({"snapshot": ws.snapshot(args.out)}))
         return 0
