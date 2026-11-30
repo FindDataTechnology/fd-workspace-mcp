@@ -84,6 +84,52 @@ def test_release_and_healthz():
             p.terminate()
 
 
+def _start_env(mode, root, port, secret=""):
+    env = dict(os.environ)
+    if secret:
+        env["FD_WORKSPACE_SECRET"] = secret
+    p = subprocess.Popen(
+        [sys.executable, "-m", "fd_workspace_mcp.service", "--listen", f"127.0.0.1:{port}", mode, root],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
+    )
+    time.sleep(1.5)
+    return p
+
+
+def _mint(tenant, secret):
+    env = dict(os.environ, FD_WORKSPACE_SECRET=secret)
+    return subprocess.run([sys.executable, "-m", "fd_workspace_mcp.service", "token", "mint", "--tenant", tenant],
+                          capture_output=True, text=True, env=env).stdout.strip()
+
+
+def _call_tok(url, token=None, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method="POST")
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    try:
+        r = urllib.request.urlopen(req, timeout=10)
+        return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def test_auth_gate():
+    secret = "testsecret123"
+    with tempfile.TemporaryDirectory() as tenants:
+        p = _start_env("--tenants", tenants, 15904, secret)
+        try:
+            base = "http://127.0.0.1:15904/v1/tenants"
+            ta, tb, ts = _mint("alice", secret), _mint("bob", secret), _mint("*", secret)
+            assert _call_tok(f"{base}/alice/claim/u", None, {"holder": "x"}) == 401  # no token
+            assert _call_tok(f"{base}/alice/claim/u", tb, {"holder": "x"}) == 401   # wrong tenant
+            assert _call_tok(f"{base}/alice/claim/u", ta, {"holder": "x"}) == 200   # right tenant
+            assert _call_tok(f"{base}/bob/claim/u", ts, {"holder": "y"}) == 200     # platform *
+        finally:
+            p.terminate()
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

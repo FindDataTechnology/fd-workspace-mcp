@@ -34,13 +34,25 @@ import argparse
 import json
 import os
 import socketserver
+import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
 from .core import Workspace
+from . import tokens as _tokens
 
 _TENANT_ROOT = ""
 _SINGLE = ""
+_AUTH = False  # enforce bearer tokens when FD_WORKSPACE_SECRET is set
+
+
+def _authorized(handler, owner: str | None) -> bool:
+    """Auth gate. Disabled (always true) unless FD_WORKSPACE_SECRET is set."""
+    if not _AUTH:
+        return True
+    hdr = handler.headers.get("Authorization") or ""
+    token = hdr[7:].strip() if hdr.startswith("Bearer ") else ""
+    return _tokens.authorizes(token, owner)
 
 
 def _root_for(owner: str | None) -> str | None:
@@ -93,6 +105,8 @@ class Handler(BaseHTTPRequestHandler):
         root = _root_for(owner)
         if not root:
             return self._send(400, {"error": "unknown tenant" if not _SINGLE else "no workspace"})
+        if not _authorized(self, owner):
+            return self._send(401, {"error": "unauthorized"})
         ws = Workspace(root)
         body = _body(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
 
@@ -140,7 +154,18 @@ class _S(socketserver.ThreadingTCPServer):
 
 
 def main(argv=None) -> int:
-    global _TENANT_ROOT, _SINGLE
+    global _TENANT_ROOT, _SINGLE, _AUTH
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # token minting subcommand
+    if argv and argv[0] == "token" and len(argv) >= 2 and argv[1] == "mint":
+        ap = argparse.ArgumentParser(prog="fd-workspace-service token mint")
+        ap.add_argument("--tenant", required=True)
+        ap.add_argument("--ttl", type=float, default=0, help="seconds (0 = no expiry)")
+        ap.add_argument("--label", default="")
+        a = ap.parse_args(argv[2:])
+        print(_tokens.mint(a.tenant, ttl=a.ttl, label=a.label))
+        return 0
+
     ap = argparse.ArgumentParser(prog="fd-workspace-service")
     ap.add_argument("--listen", default="0.0.0.0:15730", help="host:port")
     ap.add_argument("--tenants", default="", help="root dir holding one subdir per tenant")
@@ -150,11 +175,13 @@ def main(argv=None) -> int:
         ap.error("give --tenants <dir> or --single <root>")
     _TENANT_ROOT = os.path.abspath(a.tenants) if a.tenants else ""
     _SINGLE = os.path.abspath(a.single) if a.single else ""
+    _AUTH = bool(os.environ.get("FD_WORKSPACE_SECRET"))
     if _TENANT_ROOT:
         os.makedirs(_TENANT_ROOT, exist_ok=True)
     host, _, port = a.listen.rpartition(":")
     srv = _S((host or "0.0.0.0", int(port)), Handler)
-    print(f"[fd-workspace-service] {host}:{port} tenants={_TENANT_ROOT or '-'} single={_SINGLE or '-'}", flush=True)
+    print(f"[fd-workspace-service] {host}:{port} tenants={_TENANT_ROOT or '-'} single={_SINGLE or '-'} auth={'on' if _AUTH else 'off'}",
+          flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
