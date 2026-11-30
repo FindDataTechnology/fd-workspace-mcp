@@ -67,13 +67,30 @@ class _S(socketserver.ThreadingTCPServer):
 
 
 def main(argv=None) -> int:
+    from . import config as _cfg
+
+    cfg = _cfg.load()
     ap = argparse.ArgumentParser(prog="fd-workspace-gateway")
-    ap.add_argument("--listen", default="0.0.0.0:15722", help="host:port to listen on (use mesh IP)")
-    ap.add_argument("--upstream", default="http://127.0.0.1:15721", help="local model proxy to forward to")
+    ap.add_argument("--listen", default=None,
+                    help="host:port to listen on (default from config: <host>:<claim_port>)")
+    ap.add_argument("--upstream", default=None,
+                    help="local model proxy to forward to (default from config)")
+    ap.add_argument("--openai", action="store_true",
+                    help="use the OpenAI-compatible port/upstream from config instead")
     a = ap.parse_args(argv)
-    host, _, port = a.listen.rpartition(":")
-    srv = _S((host or "0.0.0.0", int(port)), make_handler(a.upstream))
-    print(f"[fd-workspace-gateway] {host}:{port} -> {a.upstream}", flush=True)
+
+    if a.openai:
+        listen = a.listen or f"{cfg['host']}:{cfg['openai_port']}"
+        upstream = a.upstream or cfg.get("openai_upstream") or ""
+    else:
+        listen = a.listen or f"{cfg['host']}:{cfg['claim_port']}"
+        upstream = a.upstream or cfg.get("anthropic_upstream")
+    if not upstream:
+        ap.error("no upstream configured; pass --upstream or set it in fd-workspace init")
+
+    host, _, port = listen.rpartition(":")
+    srv = _S((host or "0.0.0.0", int(port)), make_handler(upstream))
+    print(f"[fd-workspace-gateway] {host}:{port} -> {upstream}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

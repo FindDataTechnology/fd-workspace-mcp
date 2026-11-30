@@ -62,6 +62,64 @@ def _probe_agents() -> dict:
     return out
 
 
+def _setup(args) -> int:
+    """One-step setup.
+
+    ``init`` — on the host (the machine that owns the shared disk and is the
+    only one able to reach the model upstream): write config, create the
+    workspace layout, print the model env every peer should copy.
+
+    ``join`` — on a peer: write config pointing at the host; print the env to
+    export. No disk or upstream needed locally.
+    """
+    from . import config as _cfg
+
+    cfg = _cfg.load()
+    if args.init_root:
+        cfg["root"] = os.path.abspath(args.init_root)
+    elif not cfg.get("root"):
+        cfg["root"] = os.path.abspath(os.getcwd())
+    if args.init_host:
+        cfg["host"] = args.init_host
+    if getattr(args, "upstream", None):
+        cfg["anthropic_upstream"] = args.upstream
+
+    if args.cmd == "init":
+        os.makedirs(cfg["root"], exist_ok=True)
+        ws = Workspace(cfg["root"])
+        ws.claims.mkdir(parents=True, exist_ok=True)
+        (ws.root / "facts").mkdir(exist_ok=True)
+        path = _cfg.save(cfg)
+        env = _cfg.model_env(cfg, "anthropic")
+        env_openai = _cfg.model_env(cfg, "openai")
+        print(json.dumps({
+            "ok": True, "role": "host", "config": str(path),
+            "root": cfg["root"], "host": cfg["host"],
+            "model_env_anthropic": env, "model_env_openai": env_openai,
+            "next": [
+                f"start gateways on this host: "
+                f"fd-workspace-gateway --listen {cfg['host']}:{cfg['claim_port']} --upstream {cfg['anthropic_upstream']}",
+                "peers run: fd-workspace join --host <this-host-ip> --root <shared-or-local-path>",
+            ],
+        }, indent=2, ensure_ascii=False))
+        return 0
+
+    # join: peer side — --host is mandatory (don't silently reuse a stale config)
+    if not args.init_host:
+        print(json.dumps({"ok": False, "error": "join needs --host <host-ip>"}))
+        return 1
+    cfg["host"] = args.init_host
+    path = _cfg.save(cfg)
+    print(json.dumps({
+        "ok": True, "role": "peer", "config": str(path),
+        "host": cfg["host"], "root": cfg.get("root", ""),
+        "model_env_anthropic": _cfg.model_env(cfg, "anthropic"),
+        "model_env_openai": _cfg.model_env(cfg, "openai"),
+        "note": "export the model env above; claim via: ssh <host> 'fd-workspace ... claim <unit>'",
+    }, indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fd-workspace", description="collaborative dev workspace claims")
     p.add_argument("--root", default=_default_root(), help="workspace root (default: $FD_WORKSPACE_ROOT or cwd)")
@@ -75,6 +133,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("list")
     sub.add_parser("doctor")
     sub.add_parser("agents")
+    for name in ("init", "join"):
+        sp = sub.add_parser(name, help="one-step setup: this host / a peer")
+        sp.add_argument("--root", dest="init_root", default=None)
+        sp.add_argument("--host", dest="init_host", default=None)
+        sp.add_argument("--upstream", default=None, help="model upstream for init (Anthropic protocol)")
     sp = sub.add_parser("snapshot")
     sp.add_argument("out", help="destination tar.gz path")
     sp = sub.add_parser("restore")
@@ -92,6 +155,9 @@ def main(argv: list[str] | None = None) -> int:
         }
         print(json.dumps({"runnable": ok, "model": model, "detail": agents}, ensure_ascii=False))
         return 0 if ok else 1
+
+    if args.cmd in ("init", "join"):
+        return _setup(args)
 
     if args.cmd == "claim":
         r = ws.claim(args.unit, args.owner)
