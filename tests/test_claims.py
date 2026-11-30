@@ -120,6 +120,17 @@ def test_claim_rejects_empty_unit():
                 raise AssertionError(f"claim({bad!r}) should raise ValueError")
 
 
+def test_count_and_python_version():
+    with tempfile.TemporaryDirectory() as root:
+        ws = Workspace(root)
+        assert ws.count() == 0
+        assert ws.claim("a", "A").ok
+        assert ws.claim("b", "B").ok
+        assert ws.count() == 2
+        d = ws.doctor()
+        assert d.get("python_version")  # added by a collaborating agent (claude@cheap9)
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

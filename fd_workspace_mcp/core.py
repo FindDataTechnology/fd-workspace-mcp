@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import shutil
 import time
 from dataclasses import dataclass
@@ -153,6 +154,9 @@ class Workspace:
             if d.is_dir() and d.name != GRAVEYARD
         ]
 
+    def count(self) -> int:
+        return len(self.list_claims())
+
     # --- health ----------------------------------------------------------
     def doctor(self) -> dict:
         """Workspace health snapshot for operators/harnesses."""
@@ -167,6 +171,7 @@ class Workspace:
             "writable": writable,
             "claims": len(claims),
             "expired": expired,
+            "python_version": platform.python_version(),
             "config": {
                 "heartbeat": float(os.environ.get("FD_WORKSPACE_HEARTBEAT", HEARTBEAT_INTERVAL)),
                 "lease_ttl": float(os.environ.get("FD_WORKSPACE_LEASE_TTL", LEASE_TTL)),
@@ -198,4 +203,11 @@ class Workspace:
 
         self.root.mkdir(parents=True, exist_ok=True)
         with tarfile.open(src, "r:gz") as tar:
-            tar.extractall(self.root, filter="data")
+            # `filter=` keeps extraction safe but only exists on Python >=3.11.4;
+            # fall back to a manual safety check on older interpreters.
+            try:
+                tar.extractall(self.root, filter="data")
+            except TypeError:
+                safe = [m for m in tar.getmembers()
+                        if not (m.name.startswith("/") or ".." in Path(m.name).parts)]
+                tar.extractall(self.root, members=safe)

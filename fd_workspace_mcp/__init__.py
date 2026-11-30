@@ -3,4 +3,4 @@
 from .core import ClaimResult, Workspace
 
 __all__ = ["Workspace", "ClaimResult"]
-__version__ = "0.4.0"
+__version__ = "0.4.1"
