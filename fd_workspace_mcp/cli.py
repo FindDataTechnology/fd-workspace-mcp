@@ -86,7 +86,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "agents":
         agents = _probe_agents()
         ok = [n for n, a in agents.items() if a.get("ok")]
-        print(json.dumps({"runnable": ok, "detail": agents}, ensure_ascii=False))
+        model = {
+            "base_url": os.environ.get("ANTHROPIC_BASE_URL", ""),
+            "note": "shared model endpoint; see skills/collab-dev-workspace/MODEL.md",
+        }
+        print(json.dumps({"runnable": ok, "model": model, "detail": agents}, ensure_ascii=False))
         return 0 if ok else 1
 
     if args.cmd == "claim":

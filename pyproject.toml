@@ -18,6 +18,7 @@ mcp = ["mcp>=1.0"]
 [project.scripts]
 fd-workspace = "fd_workspace_mcp.cli:main"
 fd-workspace-mcp = "fd_workspace_mcp.server:main"
+fd-workspace-gateway = "fd_workspace_mcp.gateway:main"
 
 [tool.setuptools]
 packages = ["fd_workspace_mcp"]
