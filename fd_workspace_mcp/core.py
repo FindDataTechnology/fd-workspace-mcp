@@ -87,6 +87,7 @@ class Workspace:
 
     # --- public API -------------------------------------------------------
     def claim(self, unit: str, owner: str) -> ClaimResult:
+        _safe_unit(unit)  # validate before any filesystem side effect
         self.claims.mkdir(parents=True, exist_ok=True)
         d = self._unit_dir(unit)
         try:
@@ -166,7 +167,11 @@ class Workspace:
             "writable": writable,
             "claims": len(claims),
             "expired": expired,
-            "config": {"heartbeat": HEARTBEAT_INTERVAL, "lease_ttl": LEASE_TTL, "stall_after": STALL_AFTER},
+            "config": {
+                "heartbeat": float(os.environ.get("FD_WORKSPACE_HEARTBEAT", HEARTBEAT_INTERVAL)),
+                "lease_ttl": float(os.environ.get("FD_WORKSPACE_LEASE_TTL", LEASE_TTL)),
+                "stall_after": float(os.environ.get("FD_WORKSPACE_STALL_AFTER", STALL_AFTER)),
+            },
         }
 
     # --- snapshot / restore (host rebuild) -------------------------------

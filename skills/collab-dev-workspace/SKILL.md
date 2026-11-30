@@ -54,6 +54,13 @@ ssh <host-user>@<host> 'cd <workdir> && FD_WORKSPACE_OWNER=me@remote fd-workspac
 
 编辑可走挂载，但**认领永远 ssh 到宿主本地跑**——这就是它可靠的原因。
 
+## 4b. 派活前：harness 健康自检
+
+```bash
+fd-workspace agents     # 列本机真正能跑的 harness（不是"在 PATH 上"就算）
+```
+存在不等于可跑（如 codex 二进制坏报 ENOENT）。派给某台机器前先跑这个，跳过坏的。多 agent 协同的完整手册见 `MULTI-AGENT.md`。
+
 ## 5. 纪律（agents 照做）
 
 - 动某个 change / worktree / 文件集前：`fd-workspace claim <unit>`（exit 0 才继续，1 = 被人占）。

@@ -31,6 +31,37 @@ def _default_owner() -> str:
     return os.environ.get("FD_WORKSPACE_OWNER") or os.environ.get("USER") or "unknown"
 
 
+# Harnesses we probe for a health check before dispatching work to a machine.
+_HARNESSES = ("claude", "codex", "qwen", "gemini", "opencode", "qoder")
+
+
+def _probe_agents() -> dict:
+    """Report which AI harnesses are actually runnable on this machine.
+
+    Existence is not enough: a harness can be on PATH yet fail to spawn
+    (e.g. a broken codex vendor binary -> ENOENT). We run `<name> --version`
+    with a short timeout and report ok/fail with a hint.
+    """
+    import shutil
+    import subprocess
+
+    out = {}
+    for name in _HARNESSES:
+        path = shutil.which(name)
+        if not path:
+            out[name] = {"present": False}
+            continue
+        try:
+            p = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=15)
+            ok = p.returncode == 0
+            ver = (p.stdout or p.stderr or "").strip().splitlines()
+            out[name] = {"present": True, "ok": ok, "version": ver[0][:60] if ver else "",
+                         "hint": "" if ok else "spawn failed — try reinstalling this harness"}
+        except Exception as e:  # timeout / exec error
+            out[name] = {"present": True, "ok": False, "hint": f"{type(e).__name__}: {e}"[:80]}
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fd-workspace", description="collaborative dev workspace claims")
     p.add_argument("--root", default=_default_root(), help="workspace root (default: $FD_WORKSPACE_ROOT or cwd)")
@@ -43,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("sweep")
     sub.add_parser("list")
     sub.add_parser("doctor")
+    sub.add_parser("agents")
     sp = sub.add_parser("snapshot")
     sp.add_argument("out", help="destination tar.gz path")
     sp = sub.add_parser("restore")
@@ -50,6 +82,12 @@ def main(argv: list[str] | None = None) -> int:
 
     args = p.parse_args(argv)
     ws = Workspace(args.root)
+
+    if args.cmd == "agents":
+        agents = _probe_agents()
+        ok = [n for n, a in agents.items() if a.get("ok")]
+        print(json.dumps({"runnable": ok, "detail": agents}, ensure_ascii=False))
+        return 0 if ok else 1
 
     if args.cmd == "claim":
         r = ws.claim(args.unit, args.owner)

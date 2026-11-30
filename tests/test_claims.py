@@ -108,6 +108,18 @@ def test_doctor_reports_health():
         assert d2["ok"] is False and d2["expired"] == ["u"], d2  # unhealthy until swept
 
 
+def test_claim_rejects_empty_unit():
+    with tempfile.TemporaryDirectory() as root:
+        ws = Workspace(root)
+        for bad in ("", "   ", "\t\n"):
+            try:
+                ws.claim(bad, "A")
+            except ValueError as e:
+                assert "invalid unit" in str(e), e
+            else:
+                raise AssertionError(f"claim({bad!r}) should raise ValueError")
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0
