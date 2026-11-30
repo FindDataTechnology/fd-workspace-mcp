@@ -1,5 +1,8 @@
 # fd-workspace-mcp
 
+> **平台定位**：本仓是 `paas/openspec/changes/shared-agent-workspace` 能力（谦面/萬星共用的多 agent 共享工作区底座）的**参考实现**。产品化路径：抽成可部署 HTTP 服务，由 agent-runner / fleet-orchestration 按借用契约消费；本 CLI 保留供 BYO（自带机）场景。
+
+
 Collaborative dev workspace primitives: a **shared fact tree** on one authoritative disk plus **POSIX-atomic claim/lease** so multiple devices, agents, and sessions can work on one project without stepping on each other.
 
 Stdlib-only core. CLI + optional MCP surface. See `openspec/changes/collab-dev-workspace/` for the spec this implements.
