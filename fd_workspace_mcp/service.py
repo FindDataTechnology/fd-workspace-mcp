@@ -75,6 +75,14 @@ def _body(raw: bytes) -> dict:
         return {}
 
 
+def _parts(path: str) -> list[str]:
+    # URL-decode before routing so a tenant forwarded as `alice%40example.com`
+    # addresses `alice@example.com` on disk (the platform encodes the segment).
+    # Decoding first also means the safety checks (/ and .. rejection) run on
+    # the real value, not its escaped form.
+    return [urllib.parse.unquote(p) for p in urllib.parse.urlparse(path).path.split("/") if p]
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, obj) -> None:
         data = json.dumps(obj, ensure_ascii=False).encode()
@@ -85,8 +93,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _parts(self):
-        path = urllib.parse.urlparse(self.path).path
-        return [p for p in path.split("/") if p]
+        return _parts(self.path)
 
     def _route(self, method: str):
         parts = self._parts()
